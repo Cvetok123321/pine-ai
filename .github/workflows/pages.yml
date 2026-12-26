@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Configure backend URL
         env:
           PINE_API_BASE: ${{ vars.PINE_API_BASE }}
