@@ -1,0 +1,47 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Configure backend URL
+        env:
+          PINE_API_BASE: ${{ vars.PINE_API_BASE }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from urllib.parse import urlparse
+
+          api_base = os.environ.get("PINE_API_BASE", "").rstrip("/")
+          if api_base:
+              parsed = urlparse(api_base)
+              if parsed.scheme != "https" or not parsed.netloc:
+                  raise SystemExit("PINE_API_BASE must be an HTTPS URL")
+          with open("web/config.js", "w", encoding="utf-8") as config:
+              config.write(f"window.PINE_API_BASE = {json.dumps(api_base)};\n")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4

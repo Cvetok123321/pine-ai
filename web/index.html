@@ -1,0 +1,69 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PINE AI</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#1b211f;--pine:#1f5c46;--soft:#dde7e2}
+.dark{--bg:#161b19;--card:#222a27;--ink:#f2f5f3;--pine:#2f8062;--soft:#2c3632}
+*{box-sizing:border-box;font:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+main{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+nav{display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+button,select,textarea{border:0;border-radius:12px;padding:12px;background:var(--soft);color:var(--ink)}
+nav button{flex:1}button.on,.go{background:var(--pine);color:#fff}
+textarea,select{width:100%;background:var(--card)}
+.zone{flex:1;background:var(--card);border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.zone.flip{transform:rotate(180deg)}.out{flex:1;font-size:24px;overflow:auto}
+.card{background:var(--card);border-radius:16px;padding:14px}small{opacity:.65}
+[hidden]{display:none!important}
+</style></head><body>
+<main id="live">
+ <section class="zone flip"><select id="lb"></select><div class="out" id="ob" dir="auto"></div><button class="go" data-mic="b">Speak</button></section>
+ <section class="zone"><select id="la"></select><div class="out" id="oa" dir="auto"></div><button class="go" data-mic="a">Говорить</button></section>
+</main>
+<main id="tr" hidden>
+ <select id="to"></select><textarea id="txt" rows="4" dir="auto" placeholder="Введите текст"></textarea>
+ <button class="go" id="send">Перевести</button><button id="mic" data-mic="t">Записать голос</button>
+ <label>Перевести фото <input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label>
+ <div class="card" dir="auto" id="res">Здесь появится перевод</div><button id="say">Озвучить</button><button id="copy">Копировать</button>
+</main>
+<main id="br" hidden><select id="gl"></select><button class="go" id="load">Показать инструктаж</button><div id="cards"></div></main>
+<nav><button data-tab="live" class="on">Разговор</button><button data-tab="tr">Перевод</button><button data-tab="br">Багги</button></nav>
+<script>
+const tg=window.Telegram.WebApp,$=i=>document.getElementById(i),API_BASE=(window.PINE_API_BASE||"").replace(/\/+$/,"");tg.ready();tg.expand();
+function apiBase(){if(location.hostname.endsWith(".github.io")&&!API_BASE)throw Error("Backend ещё не настроен");return API_BASE}
+const theme=()=>document.body.classList.toggle("dark",tg.colorScheme==="dark");theme();tg.onEvent("themeChanged",theme);
+const L={ru:"Русский",en:"English",de:"Deutsch",ar:"العربية",tr:"Türkçe",zh:"中文",es:"Español",fr:"Français",it:"Italiano",hi:"हिन्दी",fa:"فارسی",he:"עברית",kk:"Қазақша",uz:"Oʻzbekcha",uk:"Українська",pl:"Polski",ja:"日本語",ko:"한국어"};
+for(const [id,def] of [["la","ru"],["lb","ar"],["to","en"],["gl","en"]]){for(const c in L)$(id).add(new Option(L[c],c));$(id).value=def}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{for(const m of document.querySelectorAll("main"))m.hidden=m.id!==b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x===b))});
+async function api(o){const f=new FormData();for(const k in o)f.append(k,o[k]);
+ const r=await fetch(`${apiBase()}/api/translate`,{method:"POST",headers:{"X-Init-Data":tg.initData},body:f}),j=await r.json();
+ if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:"Ошибка запроса");tg.HapticFeedback?.notificationOccurred("success");return j}
+async function run(el,o){el.textContent="Перевожу…";try{const r=await api(o);el.textContent=r.translation;return r}catch(e){el.textContent=e.message}}
+function say(t,l){if(!window.speechSynthesis)return tg.showAlert("Озвучка не поддерживается на этом устройстве");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;speechSynthesis.speak(u)}
+async function toWav(blob){const c=new AudioContext(),a=await c.decodeAudioData(await blob.arrayBuffer());c.close();
+ const o=new OfflineAudioContext(1,Math.ceil(a.duration*16000),16000),s=o.createBufferSource();s.buffer=a;s.connect(o.destination);s.start();
+ const p=(await o.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+p.length*2)),w=(i,t)=>[...t].forEach((x,n)=>v.setUint8(i+n,x.charCodeAt(0)));
+ w(0,"RIFF");v.setUint32(4,36+p.length*2,true);w(8,"WAVEfmt ");[[16,16,4],[20,1,2],[22,1,2],[24,16000,4],[28,32000,4],[32,2,2],[34,16,2]].forEach(([i,x,n])=>n===4?v.setUint32(i,x,true):v.setUint16(i,x,true));w(36,"data");v.setUint32(40,p.length*2,true);
+ p.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));return new Blob([v],{type:"audio/wav"})}
+let rec,active;
+document.querySelectorAll("[data-mic]").forEach(b=>b.onclick=async()=>{
+ if(rec){if(active===b)rec.stop();return}
+ const label=b.textContent;active=b;
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:true,echoCancellation:true}}),chunks=[];
+  rec=new MediaRecorder(st);rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=async()=>{st.getTracks().forEach(t=>t.stop());rec=null;b.textContent=label;
+   const k=b.dataset.mic,file=await toWav(new Blob(chunks));
+   if(k==="t")return run($("res"),{target:L[$("to").value],file});
+   const other=k==="a"?"b":"a",src=$("l"+k).value,dst=$("l"+other).value,out=$("o"+other);
+   const r=await run(out,{source:L[src],target:L[dst],file});if(r){$("o"+k).textContent=r.original;say(r.translation,dst)}};
+  rec.start();b.textContent="■ Stop"}catch(e){tg.showAlert("Нет доступа к микрофону")}});
+$("send").onclick=()=>$("txt").value.trim()&&run($("res"),{target:L[$("to").value],text:$("txt").value});
+$("photo").onchange=e=>e.target.files[0]&&run($("res"),{target:L[$("to").value],file:e.target.files[0]});
+$("say").onclick=()=>say($("res").textContent,$("to").value);
+$("copy").onclick=()=>navigator.clipboard.writeText($("res").textContent);
+$("load").onclick=async()=>{const l=$("gl").value;$("cards").textContent="Загрузка…";
+ try{const rules=await(await fetch(`${apiBase()}/api/rules`)).json(),r=await api({source:"Russian",target:L[l]+" (keep one line per rule)",text:rules.join("\n")});$("cards").textContent="";
+  r.translation.split("\n").filter(Boolean).forEach(t=>{const d=document.createElement("div");d.className="card";d.dir="auto";d.style.marginBottom="8px";d.textContent=t;
+   const p=document.createElement("button");p.textContent="Озвучить";p.onclick=()=>say(t,l);const c=document.createElement("input");c.type="checkbox";c.ariaLabel="Понятно";d.append(document.createElement("br"),p," ",c);$("cards").append(d)})
+ }catch(e){$("cards").textContent=e.message}};
+</script></body></html>
