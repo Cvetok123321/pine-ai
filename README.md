@@ -14,6 +14,9 @@ GitHub Pages размещает только интерфейс. Для пере
 
 Не загружайте `.env` в GitHub. Для backend задавайте ключи только через секреты выбранного хостинга.
 
+### Render
+В репозитории есть `render.yaml` для Render Blueprint. Создайте Blueprint из этого репозитория, введите `BOT_TOKEN` и новый `GEMINI_API_KEY` только в форме Render и подтвердите тариф Starter (платный, постоянно работающий). После создания скопируйте HTTPS URL сервиса и добавьте его в GitHub: **Settings → Secrets and variables → Actions → Variables** как `PINE_API_BASE`. Повторно запустите `Deploy GitHub Pages`.
+
 ## Важно
 - Премиум эмодзи работают, если у владельца бота есть Telegram Premium (или у бота купленный на Fragment username).
 - Переводы инструктажа делает AI: ответственный сотрудник должен проверить их до использования. Исходные правила: rules.json.

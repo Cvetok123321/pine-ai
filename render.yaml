@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: pine-ai-backend
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/rules
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WEBAPP_URL
+        value: https://cvetok123321.github.io/pine-ai/
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
